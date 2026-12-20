@@ -2,71 +2,178 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Nevera">
 <title>Nevera</title>
 <link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
-<style>
-body{font-family:-apple-system,sans-serif;padding:24px}
-button{font-size:18px;padding:14px 20px;border:0;border-radius:12px;background:#2e9e6b;color:#fff}
-pre{background:#f3f3f3;padding:12px;border-radius:8px;white-space:pre-wrap}
-</style>
+<link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<h1>Nevera - prueba</h1>
-<pre id="estado"></pre>
-<button id="btn">Activar avisos</button>
-<script>
-const SUPABASE_URL = 'https://ecagppjryzrzozjlamwe.supabase.co';
-const SUPABASE_KEY = 'sb_publishable_g2A9KqUnIqXC4QmSPokLiA_wlvX0D4u';
-const VAPID_PUBLIC = 'BAITNAhrMf0PpIxR1bhcLd5NLFQAG-7LD41ZTPia6BvXS-NR7ebqpOHehxoG6P_XLHpBolBKIG5L3t-RT_IMnws';
 
-const est = document.getElementById('estado');
-const log = t => { est.textContent += t + '\n'; };
+<!-- Pantalla de carga -->
+<main id="screen-loading" class="screen center">
+  <p class="muted">Cargando…</p>
+</main>
 
-function urlB64(s) {
-  const p = '='.repeat((4 - s.length % 4) % 4);
-  const b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/'));
-  return Uint8Array.from([...b].map(c => c.charCodeAt(0)));
-}
+<!-- 1. Entrar con email -->
+<main id="screen-login" class="screen narrow" hidden>
+  <img src="icon.png" alt="" class="logo" width="88" height="88">
+  <h1>Nevera</h1>
+  <p class="muted">Lo que tienes en casa, lo que caduca y lo que hay que comprar. Compartido con tu hogar.</p>
 
-const instalada = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-log('Instalada: ' + (instalada ? 'SÍ' : 'NO'));
-log('Push: ' + (('PushManager' in window) ? 'disponible' : 'NO disponible'));
+  <form id="form-email" class="stack">
+    <label for="login-email">Tu email</label>
+    <input id="login-email" type="email" autocomplete="email" inputmode="email" required placeholder="tu@email.com">
+    <button type="submit" class="btn primary">Enviarme el código</button>
+  </form>
 
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js', { scope: './' });
-}
+  <form id="form-code" class="stack" hidden>
+    <p>Te hemos enviado un email a <strong id="login-email-shown"></strong>. Escribe el código que aparece o pulsa el enlace del email.</p>
+    <label for="login-code">Código</label>
+    <input id="login-code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" maxlength="10" required placeholder="123456">
+    <button type="submit" class="btn primary">Entrar</button>
+    <button type="button" id="btn-change-email" class="btn link">Usar otro email</button>
+  </form>
+</main>
 
-document.getElementById('btn').addEventListener('click', async () => {
-  try {
-    const perm = await Notification.requestPermission();
-    log('Permiso: ' + perm);
-    if (perm !== 'granted') return;
-    const reg = await navigator.serviceWorker.ready;
-    let sub = await reg.pushManager.getSubscription();
-    if (!sub) {
-      sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlB64(VAPID_PUBLIC)
-      });
-    }
-    const j = sub.toJSON();
-    const r = await fetch(SUPABASE_URL + '/rest/v1/push_subscriptions', {
-      method: 'POST',
-      headers: {
-        'apikey': SUPABASE_KEY,
-        'Content-Type': 'application/json',
-        'Prefer': 'return=minimal'
-      },
-      body: JSON.stringify({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth })
-    });
-    log('Guardado: ' + (r.ok ? 'OK' : (r.status === 409 ? 'ya estaba registrado' : 'ERROR ' + r.status)));
-  } catch (e) {
-    log('Error: ' + e.message);
-  }
-});
-</script>
+<!-- 2. Crear o unirse a un hogar -->
+<main id="screen-household" class="screen narrow" hidden>
+  <h1>Tu hogar</h1>
+  <p class="muted">La nevera y la lista de la compra se comparten con las personas de tu hogar.</p>
+
+  <form id="form-create-household" class="card stack">
+    <h2>Crear un hogar nuevo</h2>
+    <label for="household-name">Nombre</label>
+    <input id="household-name" required maxlength="60" placeholder="Casa de Pablo">
+    <button type="submit" class="btn primary">Crear hogar</button>
+  </form>
+
+  <form id="form-join-household" class="card stack">
+    <h2>Unirme a un hogar</h2>
+    <label for="join-code">Código de invitación</label>
+    <input id="join-code" required maxlength="20" autocapitalize="characters" placeholder="A1B2C3D4E5F6">
+    <button type="submit" class="btn">Unirme</button>
+  </form>
+
+  <button type="button" class="btn link js-logout">Cerrar sesión</button>
+</main>
+
+<!-- 3. App principal -->
+<div id="screen-app" class="screen app" hidden>
+  <header class="topbar">
+    <h1 id="household-title">Nevera</h1>
+    <button type="button" id="btn-settings" class="icon-btn" aria-label="Ajustes del hogar">⚙︎</button>
+  </header>
+
+  <nav class="tabs" role="tablist" aria-label="Vistas">
+    <button type="button" role="tab" id="tab-home" data-view="home" aria-selected="true">Nevera <span class="count" id="count-home"></span></button>
+    <button type="button" role="tab" id="tab-shopping" data-view="shopping" aria-selected="false">Compra <span class="count" id="count-shopping"></span></button>
+  </nav>
+
+  <form id="form-add" class="add">
+    <label for="add-name" class="sr-only">Producto</label>
+    <input id="add-name" required maxlength="80" placeholder="Añadir producto…" autocomplete="off">
+    <label for="add-qty" class="sr-only">Cantidad</label>
+    <input id="add-qty" type="number" min="1" max="999" value="1" inputmode="numeric" class="qty">
+    <label for="add-date" class="sr-only">Caduca el</label>
+    <input id="add-date" type="date" class="date" title="Fecha de caducidad (opcional)">
+    <button type="submit" class="btn primary" aria-label="Añadir">+</button>
+  </form>
+
+  <section aria-live="polite">
+    <ul id="list" class="list"></ul>
+    <p id="empty" class="empty muted" hidden></p>
+  </section>
+</div>
+
+<!-- Editar producto -->
+<dialog id="dlg-edit">
+  <form method="dialog" id="form-edit" class="stack">
+    <h2>Editar producto</h2>
+    <label for="edit-name">Nombre</label>
+    <input id="edit-name" required maxlength="80">
+    <label for="edit-qty">Cantidad</label>
+    <input id="edit-qty" type="number" min="1" max="999" inputmode="numeric" required>
+    <label for="edit-date">Caduca el (opcional)</label>
+    <input id="edit-date" type="date">
+    <div class="row">
+      <button type="button" id="btn-delete" class="btn danger">Borrar</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn js-close">Cancelar</button>
+      <button type="submit" class="btn primary">Guardar</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Marcar como comprado -->
+<dialog id="dlg-bought">
+  <form method="dialog" id="form-bought" class="stack">
+    <h2 id="bought-title">Comprado</h2>
+    <p class="muted">¿Cuándo caduca? Así te avisamos a tiempo.</p>
+    <div class="row wrap">
+      <button type="button" class="btn chip" data-days="3">3 días</button>
+      <button type="button" class="btn chip" data-days="7">1 semana</button>
+      <button type="button" class="btn chip" data-days="30">1 mes</button>
+    </div>
+    <label for="bought-date">Fecha exacta</label>
+    <input id="bought-date" type="date">
+    <div class="row">
+      <button type="button" class="btn js-close">Cancelar</button>
+      <span class="spacer"></span>
+      <button type="button" id="btn-bought-nodate" class="btn">Sin fecha</button>
+      <button type="submit" class="btn primary">A la nevera</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Ajustes -->
+<dialog id="dlg-settings">
+  <div class="stack">
+    <h2>Ajustes</h2>
+
+    <div id="household-switch" class="stack" hidden>
+      <label for="household-select">Hogar</label>
+      <select id="household-select"></select>
+    </div>
+
+    <section class="card stack">
+      <h3>Invitar a alguien</h3>
+      <p class="muted">Comparte este código o el enlace. Quien lo use verá vuestra nevera y lista.</p>
+      <p class="code" id="invite-code"></p>
+      <div class="row wrap">
+        <button type="button" id="btn-share" class="btn primary">Compartir enlace</button>
+        <button type="button" id="btn-regen" class="btn" hidden>Cambiar código</button>
+      </div>
+    </section>
+
+    <section class="card stack">
+      <h3>Avisos de caducidad</h3>
+      <p class="muted" id="push-status"></p>
+      <button type="button" id="btn-push" class="btn">Activar avisos en este dispositivo</button>
+    </section>
+
+    <p class="muted small" id="user-email"></p>
+    <div class="row wrap">
+      <button type="button" id="btn-new-household" class="btn">Crear o unirme a otro hogar</button>
+      <button type="button" id="btn-leave" class="btn danger">Salir de este hogar</button>
+      <button type="button" class="btn js-logout">Cerrar sesión</button>
+    </div>
+    <div class="row">
+      <span class="spacer"></span>
+      <button type="button" class="btn primary js-close">Cerrar</button>
+    </div>
+  </div>
+</dialog>
+
+<div id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="vendor/supabase-2.120.1.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
 </body>
 </html>

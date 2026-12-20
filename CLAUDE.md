@@ -2,8 +2,11 @@
 
 ## Qué es este proyecto
 - PWA servida con GitHub Pages (`index.html`, `sw.js`, `manifest.json`) y Supabase como backend.
-- Hoy es solo una prueba de notificaciones push: guarda suscripciones en la tabla `push_subscriptions`.
-- Objetivo del MVP: inventario de la nevera con fechas de caducidad y lista de la compra.
+- MVP: inventario de la nevera con caducidades + lista de la compra, por hogares, con aviso push diario.
+- Sin paso de compilación: JS plano (`app.js`), supabase-js copiado en `vendor/`.
+- Base de datos en `supabase/migrations/` (el usuario lo pega en el SQL Editor; no hay CLI de Supabase).
+  Cambios de esquema = migración nueva, idempotente, nunca editar una ya aplicada.
+- Configuración de Supabase paso a paso: `docs/PUESTA-EN-MARCHA.md`.
 - La app se compartirá entre los miembros de un hogar y probablemente se comercializará:
   diseña con login y multiusuario (hogares) desde el principio, con RLS en todas las tablas de Supabase.
 
